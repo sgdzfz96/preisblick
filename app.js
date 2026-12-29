@@ -15,11 +15,12 @@ function entpacke(d) {
   return d.artikel.map(([l, name, preis, vorher, einheit, menge, bio, angebot, bis, url, ab, hinweis, vom]) =>
     ({ laden: d.reihenfolge[l], name, preis, vorher, einheit, menge, bio: !!bio, angebot, bis, url, ab, hinweis, vom })).filter(a => !a.bis || a.bis >= HEUTE);
 }
+/* Der Reihe nach: die Reserve wird nur geladen, wenn der aktuelle Stand nicht erreichbar ist. */
 async function lade() {
-  const da = (await Promise.allSettled(QUELLEN.map(u => fetch(u, { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }))))
-    .filter(r => r.status === 'fulfilled').map(r => r.value).sort((a, b) => b.stand.localeCompare(a.stand));
-  if (!da.length) throw 0;
-  alle = entpacke(da[0]);
+  for (const u of QUELLEN) {
+    try { const r = await fetch(u, { cache: 'no-cache' }); if (r.ok) { alle = entpacke(await r.json()); return; } } catch { }
+  }
+  throw new Error('Keine Preise erreichbar');
 }
 function menge(a) {
   if (!(a.menge > 0)) return '';
