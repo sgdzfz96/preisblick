@@ -15,3 +15,4 @@ t('Grundpreis entscheidet, je Laden in gleicher Einheit', () => A.deepEqual(S.je
 t('Vorschläge', () => { A.equal(S.vorschlaege(L, 'but')[0].name, 'Butter'); A.equal(S.vorschlaege(L, 'kartof')[0].name, 'Erdäpfel'); A.equal(S.vorschlaege(L, 'klo')[0].name, 'Toilettenpapier'); A.deepEqual(S.vorschlaege(L, 'x'), []); });
 t('Unsinn liefert nichts, ohne Absturz', () => { A.equal(n('xqzzy').length, 0); A.equal(n('((').length, 0); A.equal(n('').length, 0); });
 t('Jedes Muster ist gültig', () => P.PRODUKTE.forEach(p => { new RegExp(p.ja); new RegExp(p.nein); p.varianten.forEach(v => new RegExp(v.muster)); p.abt.forEach(x => A.ok(x === '*' || P.ABTEILUNGEN[x], p.name)); }));
+t('Falsch geschriebener Artikel verdrängt das Produkt nicht', () => { const K = [...L, a('billa', 'Basis Fix Spagetti Carbonara', .8, 'stk', 1, 'vorrat')]; const e = S.suche(K, 'spagetti'); A.equal(e.produkt.name, 'Nudeln'); A.deepEqual(e.genau.map(x => x.name), ['Barilla Spaghetti']); });

@@ -53,9 +53,10 @@
   }
   const erlaubt = w => w.length < 4 ? 0 : w.length < 8 ? 1 : 2;
 
-  const ALIAS = new Map(), GEFALTET = new Map(), STAEMME = new Map();
+  const ALIAS = new Map(), GEFALTET = new Map(), STAEMME = new Map(), WORTLAUT = new Map();
   P.PRODUKTE.forEach((p, i) => p.synonyme.forEach(s => {
     const k = worte(s).join(' ');
+    if (!WORTLAUT.has(falte(k))) WORTLAUT.set(falte(k), k);
     for (const [m, x] of [[ALIAS, k], [GEFALTET, falte(k)], [STAEMME, k.split(' ').map(stamm).join(' ')]]) if (x && !m.has(x)) m.set(x, i);
   }));
 
@@ -93,7 +94,7 @@
   }
   function aliasUngefaehr(w) {
     let best = null, d0 = erlaubt(w) + 1; const f = falte(w);
-    for (const [k, p] of GEFALTET) { if (k[0] !== f[0] && w.length < 6) continue; const d = abstand(f, k, d0 - 1); if (d < d0) { d0 = d; best = { p, d, wort: k }; } }
+    for (const [k, p] of GEFALTET) { if (k[0] !== f[0] && w.length < 6) continue; const d = abstand(f, k, d0 - 1); if (d < d0) { d0 = d; best = { p, d, wort: WORTLAUT.get(k) }; } }
     return best;
   }
 
@@ -127,15 +128,16 @@
       if (!t) {
         /* Wörter ohne Treffer: erst Wortanfang eines Produkts ("butt"), dann Tippfehler. */
         const neu = mit.map(w => {
-          let n = 0;
-          for (const a of alle) if (trifft(a, w) === 2) { if (a.k.includes(w)) return w; n++; }
-          if (n > 2) return w;
+          const nah = w.length > 4 && aliasUngefaehr(w), nimm = u => { const e = ENGER.has(u.wort); hinweise.push(`Zeige Ergebnisse für „${e ? u.wort.charAt(0).toUpperCase() + u.wort.slice(1) : P.PRODUKTE[u.p].name}“`); return u.wort; };
+          let n = 0, genauso = 0;
+          for (const a of alle) if (trifft(a, w) === 2) { if (a.k.includes(w)) genauso++; n++; }
+          if (nah && nah.d < 2 && genauso < 3) return nimm(nah);
+          if (n > 2 || genauso) return w;
           if (w.length > 2) { for (const k of ALIAS.keys()) if (k.startsWith(w)) return k; }
-          const nah = w.length > 4 && aliasUngefaehr(w); if (nah && nah.d < 2) { hinweise.push(`Zeige Ergebnisse für „${P.PRODUKTE[nah.p].name}“`); return P.PRODUKTE[nah.p].synonyme[0]; }
           n = 0; for (const a of alle) if (trifft(a, w) && ++n > 2) return w;
           const g = falte(w); if (g !== w && alle.some(a => trifft(a, g))) return g;
           const a = aliasUngefaehr(w), b = wortUngefaehr(alle, w);
-          if (a && (!b || a.d <= b.d)) { hinweise.push(`Zeige Ergebnisse für „${P.PRODUKTE[a.p].name}“`); return P.PRODUKTE[a.p].synonyme[0]; }
+          if (a && (!b || a.d <= b.d)) return nimm(a);
           if (b) { hinweise.push(`Zeige Ergebnisse für „${b.wort}“`); return b.wort; }
           return w;
         });
