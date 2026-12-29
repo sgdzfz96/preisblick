@@ -1,0 +1,23 @@
+import t from 'node:test'; import A from 'node:assert';
+import { menge, ausHofer, ausLidl, ausHeissePreise } from './aktualisieren.mjs';
+t('Mengen', () => {
+  A.deepEqual(menge('Je 500 g', '1 kg = 6.38', 3.19), ['g', 500]);
+  A.deepEqual(menge('Je 450/500 g', '1 kg = 6.64/5.98', 2.99), ['g', 450]);
+  A.deepEqual(menge('Bei 3 Stk. je 340 g (Einzeln = 2.89)', '1 kg = 5.65', 1.92), ['g', 340]);
+  A.deepEqual(menge('6 x 0,5 l', '', 5), ['ml', 3000]);
+  A.deepEqual(menge('0,2 KG per Stück', '(€ 19,95/1 KG)', 3.99), ['g', 200]);
+  A.deepEqual(menge('per Stück', '', 1), ['', 0]);
+});
+t('Hofer-Kachel', () => {
+  const [a] = ausHofer('<div data-test="product-tile"><a href="/produkt/x-1"><div data-test="product-tile__brandname"><p>MILFINA</p></div><div data-test="product-tile__name"><p>Joghurt &amp; Obst</p></div><div data-test="product-tile__unit-of-measurement"><p>180 g per Stück</p></div><div data-test="product-tile__comparison-price"><p>(€ 2,89/1 kg)</p></div><div data-test="product-tile__price"><span class="base-price__regular"><span>€ 1.000,52</span></span></div></a>');
+  A.equal(a[1], 'Milfina Joghurt & Obst'); A.equal(a[2], 1000.52); A.equal(a[7], 0);
+});
+t('Lidl Plus wird ausgewiesen', () => {
+  const j = o => `data-grid-data="${JSON.stringify(o).replace(/"/g, '&quot;')}"`;
+  const l = ausLidl(j({ fullTitle: 'Bananen', price: {}, lidlPlus: [{ price: { price: .99 } }], regionsPrices: { 1: { currentLidlPlusPrice: { price: { oldPrice: 1.59 } } } } }) + j({ fullTitle: 'Öl', price: { price: 1.49 }, lidlPlus: [{ price: { price: 1.29 } }] }));
+  A.equal(l[0][11], 'nur mit Lidl Plus'); A.equal(l[0][3], 1.59); A.equal(l[1][11], 'mit Lidl Plus € 1,29');
+});
+t('Tote Quelle gilt als alt, ohne Angebote', () => {
+  const r = ausHeissePreise([{ store: 'spar', name: 'Milch', price: 1, unavailable: true, unit: 'L', quantity: 1, priceHistory: [{ date: '2026-09-20', price: 1 }, { date: '2026-09-01', price: 2 }] }], 'spar', '2026-09-25');
+  A.equal(r.alt, true); A.equal(r.artikel[0][7], 0); A.equal(r.artikel[0][12], '2026-09-20'); A.equal(r.artikel[0][5], 1000);
+});

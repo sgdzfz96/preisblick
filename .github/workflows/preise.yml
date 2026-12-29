@@ -1,0 +1,35 @@
+name: Preise aktualisieren
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: preise
+jobs:
+  preise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Letzten Stand holen
+        run: |
+          mkdir neu
+          git fetch --depth 1 origin preise && git show FETCH_HEAD:daten.json > alt.json || cp daten.json alt.json || rm -f alt.json
+      - name: Preise abrufen
+        run: node tools/aktualisieren.mjs neu/daten.json alt.json
+      # Eigener Zweig mit genau einem Commit, damit das Repo nicht jeden Tag wächst.
+      - name: Veröffentlichen
+        run: |
+          cd neu
+          git init -q -b preise
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add daten.json
+          git commit -qm "Preise $(date +%F)"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/$GITHUB_REPOSITORY" preise
+        env:
+          TOKEN: ${{ github.token }}
