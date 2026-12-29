@@ -9,6 +9,7 @@ const LIDL = [[/obst & gem/i, 'obst'], [/k.se, milch/i, 'milch'], [/fleisch-? & 
 export function ausLidlPfad(pfad) {
   if (!pfad) return '';
   const t = pfad.split('/').filter(x => x !== 'Bedürfniswelten');
+  if (/bier|wein|spirituosen/i.test(t[0])) return 'alkohol';
   if (!/food/i.test(t[0])) return /tier/i.test(pfad) ? 'tier' : 'sonst';
   return (LIDL.find(([m]) => m.test(t[1] || '')) || [])[1] || '';
 }

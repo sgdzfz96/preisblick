@@ -24,6 +24,13 @@ t('Tote Quelle gilt als alt, ohne Angebote', () => {
 import { ausCode, ausLidlPfad, lerne } from './abteilung.mjs';
 t('Abteilungen', () => {
   A.equal(ausCode('billa', '32'), 'milch'); A.equal(ausCode('spar', '32'), 'fleisch'); A.equal(ausCode('spar', ''), '');
-  A.equal(ausLidlPfad('Bedürfniswelten/Food und Near Food/Obst & Gemüse/Obst'), 'obst'); A.equal(ausLidlPfad('Bedürfniswelten/Mode/Damen'), 'sonst');
+  A.equal(ausLidlPfad('Bedürfniswelten/Food und Near Food/Obst & Gemüse/Obst'), 'obst'); A.equal(ausLidlPfad('Bedürfniswelten/Mode/Damen'), 'sonst'); A.equal(ausLidlPfad('Bedürfniswelten/Wein, Bier und Spirituosen/Bier & Cider'), 'alkohol');
   const f = lerne([['Bergkäse', 'milch'], ['Almkäse', 'milch'], ['Roggenbrot', 'brot'], ['Hausbrot', 'brot']]); A.equal(f('Milsani Käse Bergkäse'), 'milch'); A.equal(f('Dinkel Roggenbrot'), 'brot');
+});
+import { ausHoferSeite } from './aktualisieren.mjs';
+t('Hofer Produktseite', () => {
+  const s = (preis, da = 'InStock') => `<script type="application/ld+json">{"offers":{"price":"${preis}","availability":"https://schema.org/${da}"},"@type":"Product","name":"CUCINA NOBILE Mortadella","brand":{"name":"CUCINA NOBILE"}}</script><div data-test="product-details__unit-of-measurement" class="x"><span>150 g per Packung</span> <span>(€ 0,99/100 g)</span></div>`;
+  const a = ausHoferSeite(s('1.49'), 'https://www.hofer.at/produkt/x'); A.deepEqual(a.slice(1, 6), ['Cucina Nobile Mortadella', 1.49, 0, 'g', 150]);
+  A.equal(ausHoferSeite(s('1.49').replace('CUCINA NOBILE Mortadella', 'Blütenmuskateller').replace('"CUCINA NOBILE"', '"HOFER"'), 'x')[1], 'Blütenmuskateller');
+  A.equal(ausHoferSeite(s(''), 'x'), null); A.equal(ausHoferSeite(s('1.49', 'OutOfStock'), 'x'), null); A.equal(ausHoferSeite('', 'x'), null);
 });

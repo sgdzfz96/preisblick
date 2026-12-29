@@ -76,6 +76,15 @@ export function ausHofer(html, ab = '') {
     return zeile({ laden: 'hofer', name, preis: z(preis), vorher: strich ? z(strich) : 0, einheit, menge: n, bio: /\bbio/i.test(name), angebot: ab || strich || tief ? 1 : 0, ab, hinweis: [tief && 'Tiefpreisaktion', marken.includes('ONLINESHOP') && 'nur im Onlineshop'].filter(Boolean).join(', '), url: 'https://www.hofer.at' + url });
   }).filter(Boolean);
 }
+/* Hofer: einzelne Produktseite, für Artikel, die in der Liste fehlen. Ohne Preis kommt null zurück. */
+export function ausHoferSeite(html, url) {
+  let d; for (const m of html.matchAll(/<script[^>]*ld\+json[^>]*>([\s\S]*?)<\/script>/g)) try { const x = JSON.parse(m[1]); if (x['@type'] === 'Product') d = x; } catch { }
+  const preis = +d?.offers?.price; if (!d?.name || !(preis > 0) || !/InStock$/.test(d.offers.availability || '')) return null;
+  const voll = klartext(d.name), marke = /^(hofer|no.?brand)?$/i.test(d.brand?.name || '') ? '' : klartext(d.brand.name), rest = voll.toLowerCase().startsWith(marke.toLowerCase()) ? voll.slice(marke.length).trim() : voll, name = `${schoen(marke)} ${rest}`.trim();
+  const pack = klartext((/data-test="product-details__unit-of-measurement"[^>]*>([\s\S]*?)<\/div>/.exec(html) || [])[1] || '').replace(/\/ATG/g, '');
+  const [einheit, n] = menge(pack, pack, preis);
+  return zeile({ laden: 'hofer', name, preis, einheit, menge: n, bio: /\bbio/i.test(name), url });
+}
 async function hofer() {
   const B = 'https://www.hofer.at', erste = await hole(B + '/produkte', 'text'), letzte = Math.max(1, ...[...erste.matchAll(/\?page=(\d+)/g)].map(m => +m[1])), m = new Map();
   const merke = l => l.forEach(a => { const v = m.get(a[9]); if (!v || (a[7] && (!v[7] || a[10] < v[10]))) m.set(a[9], a); });
@@ -89,7 +98,12 @@ async function hofer() {
   }
   const tage = [...new Set([...(await hole(B + '/angebote', 'text')).matchAll(/\/angebote\/(\d{4}-\d\d-\d\d)/g)].map(x => x[1]))];
   for (const t of tage) merke(ausHofer(await hole(`${B}/angebote/${t}`, 'text'), t));
-  return { stand: HEUTE, artikel: [...m.values()], hinweis: 'Hofer nennt bei Angeboten keinen alten Preis.' };
+  /* Das Produktverzeichnis nennt mehr Artikel als die Liste. Fällt es aus, bleibt es bei der Liste. */
+  try {
+    const fehlt = [...(await hole(B + '/sitemap_products.xml', 'text')).matchAll(/<loc>(https:\/\/www\.hofer\.at\/produkt\/[^<]+)<\/loc>/g)].map(x => x[1]).filter(u => !m.has(u)).slice(0, 800);
+    await Promise.all([0, 1, 2, 3].map(async () => { for (let u; (u = fehlt.pop());) { const a = ausHoferSeite(await hole(u, 'text').catch(() => ''), u); if (a) m.set(u, a); } }));
+  } catch (e) { console.log(`::warning::hofer Produktverzeichnis: ${e.message}`); }
+  return { stand: HEUTE, artikel: [...m.values()], hinweis: 'Hofer zeigt online nur einen Teil des Sortiments mit Preis und nennt bei Angeboten keinen alten Preis.' };
 }
 
 /* Lidl: nur Angebote, Daten stecken in den öffentlichen Aktionsseiten. */
@@ -113,7 +127,7 @@ async function lidl() {
       for (const [u] of h.matchAll(/\/c\/store\/[^"#?&<\\]*\/a\d+/g)) if (!gesehen.has(u) && !offen.includes(u)) offen.push(u);
     }
   }
-  return { stand: HEUTE, artikel: [...m.values()], hinweis: 'Lidl veröffentlicht online nur Angebote.' };
+  return { stand: HEUTE, artikel: [...m.values()], hinweis: 'Lidl veröffentlicht online nur Angebote, keine normalen Regalpreise.' };
 }
 
 const MIN = { billa: 3000, spar: 3000, hofer: 300, lidl: 20 };
@@ -136,10 +150,10 @@ export async function baue(alt) {
   for (const a of artikel) {
     if (typeof a[14] === 'string') { a[14] = P.PRODUKTE.findIndex(p => p.name === a[14]); continue; }
     if (!a[13]) {
-      a[13] = rate(a[1]) || 'sonst';
+      const trinkbar = /(bier|\bsekt)\b(?!.*(glas|gläser))/i.test(a[1]); a[13] = trinkbar ? 'alkohol' : rate(a[1]) || 'sonst';
       if (a[13] === 'tier' && !/katze|hund|tier|vogel|nager|whiskas|felix|pedigree|kratz/i.test(a[1])) a[13] = rate(a[1], 'tier');
       /* Lebensmittel haben bei Hofer und Lidl immer eine Menge, außer manches Gebäck. */
-      if (a[0] > 1 && !a[5] && !/^(brot|haushalt|tier)$/.test(a[13])) a[13] = 'sonst';
+      if (a[0] > 1 && !a[5] && !trinkbar && !/^(brot|haushalt|tier)$/.test(a[13])) a[13] = 'sonst';
     }
     if (a[11].includes('Onlineshop')) a[13] = 'sonst';
     a[14] = P.ordne(a[1], a[13]);
