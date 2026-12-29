@@ -1,8 +1,12 @@
 # Preisblick
 
-Angebote und Preise von Billa, Spar, Hofer und Lidl in Österreich, mit Suche nach dem günstigsten Grundpreis. Statische Webseite für GitHub Pages.
+Preise und Angebote von Billa, Spar, Hofer und Lidl in Österreich vergleichen. Statische Webseite für GitHub Pages: https://sgdzfz96.github.io/preisblick/
 
-`.github/workflows/preise.yml` holt die Preise täglich und legt sie in den Zweig `preise`. `daten.json` ist der mitgelieferte Stand für den Fall, dass dieser Zweig fehlt.
+- `produkte.js`: Alltagsprodukte mit Synonymen, Mustern und Varianten. Hier ergänzen, wenn ein Produkt fehlt oder falsch zugeordnet ist.
+- `suche.js`: Suche mit Synonymen, Tippfehlern und Vorschlägen.
+- `app.js`: Oberfläche.
+- `tools/aktualisieren.mjs`: holt die Preise und ordnet Abteilung und Produkt zu.
+- `.github/workflows/preise.yml`: startet den Abruf täglich und legt das Ergebnis in den Zweig `preise`. `daten.json` ist die Reserve.
 
 Quellen: [heisse-preise.io](https://heisse-preise.io) (Billa, Spar), hofer.at und lidl.at. Spar liefert seit September 2026 keine neuen Preise.
 

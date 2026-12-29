@@ -21,3 +21,9 @@ t('Tote Quelle gilt als alt, ohne Angebote', () => {
   const r = ausHeissePreise([{ store: 'spar', name: 'Milch', price: 1, unavailable: true, unit: 'L', quantity: 1, priceHistory: [{ date: '2026-09-20', price: 1 }, { date: '2026-09-01', price: 2 }] }], 'spar', '2026-09-25');
   A.equal(r.alt, true); A.equal(r.artikel[0][7], 0); A.equal(r.artikel[0][12], '2026-09-20'); A.equal(r.artikel[0][5], 1000);
 });
+import { ausCode, ausLidlPfad, lerne } from './abteilung.mjs';
+t('Abteilungen', () => {
+  A.equal(ausCode('billa', '32'), 'milch'); A.equal(ausCode('spar', '32'), 'fleisch'); A.equal(ausCode('spar', ''), '');
+  A.equal(ausLidlPfad('Bedürfniswelten/Food und Near Food/Obst & Gemüse/Obst'), 'obst'); A.equal(ausLidlPfad('Bedürfniswelten/Mode/Damen'), 'sonst');
+  const f = lerne([['Bergkäse', 'milch'], ['Almkäse', 'milch'], ['Roggenbrot', 'brot'], ['Hausbrot', 'brot']]); A.equal(f('Milsani Käse Bergkäse'), 'milch'); A.equal(f('Dinkel Roggenbrot'), 'brot');
+});

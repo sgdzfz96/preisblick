@@ -3,6 +3,8 @@
    Fällt eine Quelle aus, bleibt der letzte Stand dieses Geschäfts erhalten (mit altem Datum). */
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import P from '../produkte.js';
+import { ausCode, ausLidlPfad, lerne } from './abteilung.mjs';
 
 export const REIHE = ['billa', 'spar', 'hofer', 'lidl'];
 const HEUTE = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Vienna' });
@@ -19,9 +21,9 @@ async function hole(url, art = 'json') {
 }
 
 /* Eine Zeile in daten.json:
-   [Laden, Name, Preis, vorher|0, Einheit, Menge, Bio, Angebot (0 nein, 1 Aktion, 2 Preis gesenkt), bis, URL, ab, Hinweis, Preis vom (nur bei alten Daten)] */
+   [Laden, Name, Preis, vorher|0, Einheit, Menge, Bio, Angebot (0 nein, 1 Aktion, 2 Preis gesenkt), bis, URL, ab, Hinweis, Preis vom (nur bei alten Daten), Abteilung, Produkt (Index in "produkte", -1 = keines)] */
 const zeile = o => [REIHE.indexOf(o.laden), o.name.replace(/\s+/g, ' ').trim(), runde(o.preis), o.vorher > o.preis ? runde(o.vorher) : 0, o.einheit || '', o.menge > 0 ? +(+o.menge).toFixed(3) : 0,
-  o.bio ? 1 : 0, o.angebot || 0, o.bis || '', o.url || '', o.ab || '', o.hinweis || '', o.vom || ''];
+  o.bio ? 1 : 0, o.angebot || 0, o.bis || '', o.url || '', o.ab || '', o.hinweis || '', o.vom || '', o.abt || ''];
 
 const EINHEIT = { g: ['g', 1], dag: ['g', 10], kg: ['g', 1000], ml: ['ml', 1], cl: ['ml', 10], l: ['ml', 1000], stk: ['stk', 1], 'stück': ['stk', 1], er: ['stk', 1], flaschen: ['stk', 1], dosen: ['stk', 1], wl: ['wg', 1], wg: ['wg', 1] };
 const zahl = s => parseFloat(s.replace(',', '.'));
@@ -52,7 +54,7 @@ export function ausHeissePreise(roh, laden, heute = HEUTE) {
       const [jetzt, davor] = a.priceHistory, gesenkt = !alt && davor && jetzt.date >= grenze && davor.price > a.price;
       const u = EINHEIT[String(a.unit || '').toLowerCase()];
       return zeile({ laden, name: a.name, preis: a.price, vorher: gesenkt ? davor.price : 0, einheit: u ? u[0] : '', menge: u ? a.quantity * u[1] : 0, bio: a.bio, angebot: gesenkt ? 2 : 0,
-        url: laden === 'billa' && a.url ? 'https://shop.billa.at/produkte/' + a.url.replace(/^\//, '') : '', vom: alt ? jetzt.date : '' });
+        url: laden === 'billa' && a.url ? 'https://shop.billa.at/produkte/' + a.url.replace(/^\//, '') : '', vom: alt ? jetzt.date : '', abt: ausCode(laden, a.category) });
     }),
   };
 }
@@ -99,7 +101,7 @@ export function ausLidl(html) {
     const region = Object.values(d.regionsPrices || {})[0]?.currentLidlPlusPrice?.price, name = klartext(d.fullTitle), pack = p.packaging?.text || '';
     const ab3 = /^bei .*?(?= je )/i.exec(pack)?.[0], [einheit, mng] = menge(pack, p.basePrice?.text, p.price);
     const hinweis = [ab3 && `Preis ${ab3.replace(/^B/, 'b')}`, !n ? 'nur mit Lidl Plus' : plus && plus.price < n.price ? `mit Lidl Plus € ${plus.price.toFixed(2).replace('.', ',')}` : ''].filter(Boolean).join(', ');
-    return zeile({ laden: 'lidl', name: name.replace(/^([\p{Lu}\d'&.\- ]{3,}?)(?= \p{Lu}?\p{Ll})/u, s => schoen(s)), preis: p.price, vorher: n ? n.oldPrice : plus.oldPrice || region?.oldPrice, einheit, menge: mng, bio: /\bbio\b/i.test(name), angebot: 1, bis: tag(d.storeEndDate), ab: tag(d.storeStartDate), hinweis, url: d.canonicalUrl ? 'https://www.lidl.at' + d.canonicalUrl : '' });
+    return zeile({ laden: 'lidl', name: name.replace(/^([\p{Lu}\d'&.\- ]{3,}?)(?= \p{Lu}?\p{Ll})/u, s => schoen(s)), preis: p.price, vorher: n ? n.oldPrice : plus.oldPrice || region?.oldPrice, einheit, menge: mng, bio: /\bbio\b/i.test(name), abt: ausLidlPfad(d.keyfacts?.wonCategoryPrimary), angebot: 1, bis: tag(d.storeEndDate), ab: tag(d.storeStartDate), hinweis, url: d.canonicalUrl ? 'https://www.lidl.at' + d.canonicalUrl : '' });
   }).filter(Boolean);
 }
 async function lidl() {
@@ -124,11 +126,25 @@ export async function baue(alt) {
     if (!q || q.artikel.length < MIN[l]) {
       fehler.push(`${l}: ${erg[i].reason?.message || `nur ${q.artikel.length} Artikel`}`);
       const v = alt?.laeden[l]; if (!v) return;
-      q = { ...v, artikel: alt.artikel.filter(a => a[0] === i) };
+      q = { ...v, artikel: alt.artikel.filter(a => a[0] === i).map(a => a.length > 14 ? [...a.slice(0, 14), alt.produkte[a[14]] || ''] : [...a.slice(0, 13), '']) };
     } else if (q.alt) fehler.push(`${l}: Quelle liefert seit ${q.stand} keine neuen Preise`);
+    if (l === 'billa') q.hinweis = 'Süßes, Knabbergebäck und Damenhygiene fehlen in der Quelle weitgehend.';
     laeden[l] = { ...q, artikel: q.artikel.length }; artikel.push(...q.artikel);
   });
-  return { daten: { stand: HEUTE, reihenfolge: REIHE, laeden, artikel }, fehler };
+  /* Abteilung ergänzen, wo die Quelle keine nennt, dann das Alltagsprodukt bestimmen. Alte Zeilen haben beides schon. */
+  const roh = await hp.catch(() => []), rate = lerne([...roh.filter(a => a.store === 'billa' || a.store === 'spar').map(a => [a.name, ausCode(a.store, a.category)]), ...artikel.filter(a => a[0] === 3 && a[13]).flatMap(a => Array(a[13] === 'sonst' ? 6 : 2).fill([a[1], a[13]]))]);
+  for (const a of artikel) {
+    if (typeof a[14] === 'string') { a[14] = P.PRODUKTE.findIndex(p => p.name === a[14]); continue; }
+    if (!a[13]) {
+      a[13] = rate(a[1]) || 'sonst';
+      if (a[13] === 'tier' && !/katze|hund|tier|vogel|nager|whiskas|felix|pedigree|kratz/i.test(a[1])) a[13] = rate(a[1], 'tier');
+      /* Lebensmittel haben bei Hofer und Lidl immer eine Menge, außer manches Gebäck. */
+      if (a[0] > 1 && !a[5] && !/^(brot|haushalt|tier)$/.test(a[13])) a[13] = 'sonst';
+    }
+    if (a[11].includes('Onlineshop')) a[13] = 'sonst';
+    a[14] = P.ordne(a[1], a[13]);
+  }
+  return { daten: { version: 2, produkte: P.PRODUKTE.map(p => p.name), stand: HEUTE, reihenfolge: REIHE, laeden, artikel }, fehler };
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [ziel, vor] = process.argv.slice(2), alt = vor && fs.existsSync(vor) ? JSON.parse(fs.readFileSync(vor)) : null;
