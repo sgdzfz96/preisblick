@@ -1,7 +1,7 @@
 /* Produktwissen: macht aus Artikelnamen Alltagsprodukte. Genutzt von der App (Namen, Synonyme, Varianten)
    und vom täglichen Abruf (Zuordnung). Alles in Mustern ist klein und ohne Umlautpunkte, ß = ss. */
 (function (root) {
-  const ABTEILUNGEN = { obst: 'Obst & Gemüse', brot: 'Brot & Gebäck', milch: 'Milch, Käse & Eier', fleisch: 'Fleisch, Wurst & Fisch', fertig: 'Feinkost, Fertiges & Vegan', tk: 'Tiefkühl', vorrat: 'Vorrat & Kochen', suess: 'Süßes & Snacks', getraenke: 'Getränke, Kaffee & Tee', alkohol: 'Bier, Wein & Spirituosen', drogerie: 'Drogerie & Baby', haushalt: 'Haushalt & Putzen', tier: 'Tierbedarf', sonst: 'Technik, Mode & Freizeit' };
+  const ABTEILUNGEN = { obst: 'Obst & Gemüse', brot: 'Brot & Gebäck', milch: 'Milch, Käse & Eier', fleisch: 'Fleisch, Wurst & Fisch', fertig: 'Feinkost, Fertiges & Vegan', tk: 'Tiefkühl', vorrat: 'Vorrat & Kochen', suess: 'Süßes & Snacks', getraenke: 'Getränke, Kaffee & Tee', alkohol: 'Bier, Wein & Spirituosen', drogerie: 'Drogerie & Baby', kosmetik: 'Make-up & Parfum', haushalt: 'Haushalt & Putzen', tier: 'Tierbedarf', sonst: 'Technik, Mode & Freizeit' };
   /* [Name, Synonyme, Abteilungen (* = alle), Muster, Ausschluss, Varianten "Name:Muster;…"]. Die erste passende Zeile gewinnt, Spezielles steht daher oben. */
   const LISTE = [
     ['Laktosefreie Milch', 'milch laktosefrei, lactosefreie milch', 'milch', String.raw`milch\b.*la[ck]tosefrei|la[ck]tosefrei.*milch\b`, 'butter|kakao|schoko|mix', ''],

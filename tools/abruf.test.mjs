@@ -34,3 +34,16 @@ t('Hofer Produktseite', () => {
   A.equal(ausHoferSeite(s('1.49').replace('CUCINA NOBILE Mortadella', 'Blütenmuskateller').replace('"CUCINA NOBILE"', '"HOFER"'), 'x')[1], 'Blütenmuskateller');
   A.equal(ausHoferSeite(s(''), 'x'), null); A.equal(ausHoferSeite(s('1.49', 'OutOfStock'), 'x'), null); A.equal(ausHoferSeite('', 'x'), null);
 });
+import { ausBipaArtikel, ausBipaSeite } from './aktualisieren.mjs';
+import { ausBipa } from './abteilung.mjs';
+t('Bipa', () => {
+  const b = o => ausBipaArtikel({ productName: 'Test Shampoo', productId: 'B3-7', c_displayedPrice: 6, c_insteadPrice: '', c_basePrice: '100 ml 2,40', c_inhalt: '250 ml', c_category: 'haar-pflege', orderable: true, ...o });
+  A.deepEqual(b({}).slice(1, 8), ['Test Shampoo', 6, 0, 'ml', 250, 0, 0]); A.equal(b({})[9], 'b:7'); A.equal(b({})[13], 'drogerie');
+  const g = b({ c_effectivePriceBadges: ['1+1 Gratis'] }); A.deepEqual([g[2], g[3], g[5], g[7]], [3, 6, 250, 1]); A.match(g[11], /1\+1 gratis/);
+  A.equal(b({ c_effectivePriceBadges: ['2+1 Gratis'] })[2], 4);
+  const s = b({ c_effectivePriceBadges: ['Abverkauf'], c_insteadPrice: 8, orderable: false }); A.deepEqual([s[2], s[3], s[7]], [6, 8, 1]);
+  A.equal(b({ orderable: false }), null); A.equal(b({ c_effectivePriceBadges: ['EinfachPreiswert'] })[7], 0);
+  A.deepEqual(b({ c_inhalt: '64 Stück', c_basePrice: '1 Stk 0,07', c_displayedPrice: 4.79 }).slice(4, 6), ['stk', 64]);
+  A.deepEqual(b({ c_inhalt: '20 Rollen', c_basePrice: '' }).slice(4, 6), ['stk', 20]); A.deepEqual(b({ c_inhalt: '30 Waschgänge', c_basePrice: '1 Waschgang 0,20' }).slice(4, 6), ['wg', 30]);
+  A.equal(ausBipaSeite('<html>'), null); A.equal(ausBipa('make-up-lippe'), 'kosmetik'); A.equal(ausBipa('ernaehrung-snackssuessigkeiten-x'), 'suess'); A.equal(ausBipa(''), 'sonst');
+});

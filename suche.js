@@ -36,6 +36,16 @@
     return Object.values(best).sort((a, b) => gp(a).wert - gp(b).wert);
   }
 
+  /* Was n Stück wirklich kosten: Gratisstücke gibt es erst ab der vollen Menge. */
+  function kosten(a, n) {
+    const m = /^([12])\+1 gratis/.exec(a.hinweis || ''); return m && a.vorher ? a.vorher * (n - Math.floor(n / (+m[1] + 1))) : a.preis * n;
+  }
+  /* Für die Einkaufsliste: ohne Großpackungen, die viel größer sind als üblich (2,5 kg Butter). */
+  function haushalt(l) {
+    const je = haupteinheit(l), m = l.filter(a => gp(a) && gp(a).je === je).map(a => a.menge).sort((a, b) => a - b), mitte = m[m.length >> 1];
+    return mitte ? l.filter(a => !gp(a) || gp(a).je !== je || a.menge <= mitte * 2.5) : l;
+  }
+
   /* Tippfehler-Abstand (Buchstabendreher zählen einfach), bricht über max ab. */
   function abstand(a, b, max) {
     if (Math.abs(a.length - b.length) > max) return 99;
@@ -65,7 +75,7 @@
 
   const FAKTOR = { g: ['g', 1], dag: ['g', 10], deka: ['g', 10], kg: ['g', 1000], kilo: ['g', 1000], ml: ['ml', 1], cl: ['ml', 10], l: ['ml', 1000], liter: ['ml', 1000] };
   const FUELL = new Set('ich suche suchen brauche will mochte hatte gerne wo gibt gibts es das der die den dem ein eine einen einer etwas bitte ist am im in bei von vom zum zur fur mit und oder wie was viel kostet kosten preis preise billig billige billiger billigste billigster billigsten billigstes gunstig gunstige gunstiger gunstigste gunstigster gunstigsten gunstigstes heute aktuell aktuelle zeig zeige mir alle finde kaufen'.split(' '));
-  const LADENWORT = { billa: 'billa', spar: 'spar', eurospar: 'spar', interspar: 'spar', hofer: 'hofer', aldi: 'hofer', lidl: 'lidl' };
+  const LADENWORT = { billa: 'billa', spar: 'spar', eurospar: 'spar', interspar: 'spar', hofer: 'hofer', aldi: 'hofer', lidl: 'lidl', bipa: 'bipa', dm: 'dm' };
   /* Zerlegt die Eingabe in Wörter und Wünsche. */
   function lies(q) {
     const f = { mit: [], ohne: [], groesse: null, laden: null, bio: false, angebot: false };
@@ -189,6 +199,6 @@
     return [...o.slice(0, max - marken.length), ...marken];
   }
 
-  const api = { norm, lies, abstand, grund: gp, rabatt, sortiere, suche, vorschlaege, jeLaden, haupteinheit };
+  const api = { norm, lies, abstand, grund: gp, rabatt, sortiere, suche, vorschlaege, jeLaden, haushalt, kosten, haupteinheit };
   if (typeof module !== 'undefined') module.exports = api; else root.Suche = api;
 })(this);

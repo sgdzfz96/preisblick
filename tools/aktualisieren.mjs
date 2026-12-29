@@ -4,9 +4,9 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import P from '../produkte.js';
-import { ausCode, ausLidlPfad, lerne } from './abteilung.mjs';
+import { ausBipa, ausCode, ausLidlPfad, lerne } from './abteilung.mjs';
 
-export const REIHE = ['billa', 'spar', 'hofer', 'lidl'];
+export const REIHE = ['billa', 'spar', 'hofer', 'lidl', 'bipa'];
 const HEUTE = new Date().toLocaleDateString('sv', { timeZone: 'Europe/Vienna' });
 const TAGE = 14, runde = n => Math.round(n * 100) / 100;
 
@@ -130,11 +130,39 @@ async function lidl() {
   return { stand: HEUTE, artikel: [...m.values()], hinweis: 'Lidl veröffentlicht online nur Angebote, keine normalen Regalpreise.' };
 }
 
-const MIN = { billa: 3000, spar: 3000, hofer: 300, lidl: 20 };
+/* Bipa: der ganze Onlineshop, die Artikeldaten stecken als JSON in den öffentlichen Kategorieseiten.
+   Bei "1+1 gratis" und "2+1 gratis" zählt der Preis je Stück, wenn man die Aktion nutzt. */
+const GRATIS = { '1+1 Gratis': 1 / 2, '2+1 Gratis': 2 / 3 };
+export function ausBipaSeite(html) {
+  const m = /<script[^>]*id="mobify-data"[^>]*>([\s\S]*?)<\/script>/.exec(html); if (!m) return null;
+  return JSON.parse(m[1]).__PRELOADED_STATE__?.__reactQuery?.queries?.map(q => q.state?.data?.pageProps?.productSearchResult).find(Boolean) || null;
+}
+export function ausBipaArtikel(x) {
+  const marken = x.c_effectivePriceBadges || [], normal = +x.c_displayedPrice, statt = +x.c_insteadPrice || 0, art = marken.find(b => GRATIS[b]), ab2 = marken.includes('ab2Stck');
+  const aktion = art || ab2 || statt > normal || marken.includes('Aktion') || marken.includes('Abverkauf');
+  if (!x.productName || !(normal > 0) || (!aktion && !x.orderable) || /^gutschein/.test(x.c_category || '')) return null;
+  const kurz = s => (s || '').replace(/Waschg[aä]nge?/i, 'wl').replace(/Liter/i, 'l').replace(/Rollen?/i, 'stk').replace(/(\d)\.(\d{3})/, '$1$2'), basis = kurz(x.c_basePrice).replace(/^(\d+ \S+) ([\d,]+)$/, '$1 = $2');
+  /* Grundpreise je Stück und Waschgang sind stark gerundet, da ist der Inhalt genauer. */
+  const [einheit, n] = menge(kurz(x.c_inhalt), /\d (stk|wl)\b/i.test(basis) && /\d (stück|stk|wl)\b/i.test(kurz(x.c_inhalt)) ? '' : basis, normal);
+  return zeile({ laden: 'bipa', name: klartext(x.productName), preis: art ? normal * GRATIS[art] : normal, vorher: art ? normal : statt, einheit, menge: n, bio: /\bbio\b/i.test(x.productName), angebot: aktion ? 1 : 0, abt: ausBipa(x.c_category), url: x.productId.replace(/^B3-/, 'b:'),
+    hinweis: [art === '1+1 Gratis' && '1+1 gratis, Preis je Stück beim Kauf von 2', art === '2+1 Gratis' && '2+1 gratis, Preis je Stück beim Kauf von 3', ab2 && 'ab 2 Stück billiger', marken.includes('Abverkauf') && 'Abverkauf', (x.c_onlineOnly || x.c_online_only) && 'nur im Onlineshop', !x.orderable && 'online ausverkauft'].filter(Boolean).join(', ') });
+}
+async function bipa() {
+  const seite = async o => { const r = ausBipaSeite(await hole(`https://www.bipa.at/c/bipa-online-shop?limit=200&offset=${o}`, 'text')); if (!r) throw new Error(`Bipa: Seite ${o} ohne Daten`); return r; };
+  const erste = await seite(0), offen = [], alle = [...erste.hits]; for (let o = 200; o < Math.min(erste.total, 40000); o += 200) offen.push(o);
+  let fehlt = 0;
+  await Promise.all([0, 1, 2, 3].map(async () => { while (offen.length) { try { alle.push(...((await seite(offen.shift())).hits || [])); } catch { fehlt++; } } }));
+  if (fehlt > 3) throw new Error(`${fehlt} Seiten fehlen`);
+  /* Dasselbe Produkt in vielen Farben ist ein Eintrag. */
+  const m = new Map(); for (const x of alle) { const a = ausBipaArtikel(x); if (a) { const k = [a[1], a[2], a[3], a[4], a[5], a[7]].join('|'); if (!m.has(k) || m.get(k)[11].length > a[11].length) m.set(k, a); } }
+  return { stand: HEUTE, artikel: [...m.values()], hinweis: 'Bipa nennt online nicht, bis wann eine Aktion gilt.' };
+}
+
+const MIN = { billa: 3000, spar: 3000, hofer: 300, lidl: 20, bipa: 3000 };
 export async function baue(alt) {
   const laeden = {}, artikel = [], fehler = [];
   const hp = hole('https://heisse-preise.io/data/latest-canonical.json');
-  const erg = await Promise.allSettled([hp.then(r => ausHeissePreise(r, 'billa')), hp.then(r => ausHeissePreise(r, 'spar')), hofer(), lidl()]);
+  const erg = await Promise.allSettled([hp.then(r => ausHeissePreise(r, 'billa')), hp.then(r => ausHeissePreise(r, 'spar')), hofer(), lidl(), bipa()]);
   REIHE.forEach((l, i) => {
     let q = erg[i].value;
     if (!q || q.artikel.length < MIN[l]) {
@@ -153,9 +181,9 @@ export async function baue(alt) {
       const trinkbar = /(bier|\bsekt)\b(?!.*(glas|gläser))/i.test(a[1]); a[13] = trinkbar ? 'alkohol' : rate(a[1]) || 'sonst';
       if (a[13] === 'tier' && !/katze|hund|tier|vogel|nager|whiskas|felix|pedigree|kratz/i.test(a[1])) a[13] = rate(a[1], 'tier');
       /* Lebensmittel haben bei Hofer und Lidl immer eine Menge, außer manches Gebäck. */
-      if (a[0] > 1 && !a[5] && !trinkbar && !/^(brot|haushalt|tier)$/.test(a[13])) a[13] = 'sonst';
+      if ((a[0] === 2 || a[0] === 3) && !a[5] && !trinkbar && !/^(brot|haushalt|tier)$/.test(a[13])) a[13] = 'sonst';
     }
-    if (a[11].includes('Onlineshop')) a[13] = 'sonst';
+    if (a[0] === 2 && a[11].includes('Onlineshop')) a[13] = 'sonst';
     a[14] = P.ordne(a[1], a[13]);
   }
   return { daten: { version: 2, produkte: P.PRODUKTE.map(p => p.name), stand: HEUTE, reihenfolge: REIHE, laeden, artikel }, fehler };

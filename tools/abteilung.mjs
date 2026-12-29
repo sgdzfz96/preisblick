@@ -13,6 +13,14 @@ export function ausLidlPfad(pfad) {
   if (!/food/i.test(t[0])) return /tier/i.test(pfad) ? 'tier' : 'sonst';
   return (LIDL.find(([m]) => m.test(t[1] || '')) || [])[1] || '';
 }
+export function ausBipa(k) {
+  const [a, b = ''] = (k || '').split('-');
+  if (/^(make|parfum)/.test(a)) return 'kosmetik';
+  if (a === 'babykind' && /spielzeug|kleidung|unterwegs/.test(b)) return 'sonst';
+  if (/^(pflege|haar|mund|gesundheit|babykind|babywell|love)$/.test(a)) return 'drogerie';
+  if (a === 'ernaehrung') return /snack/.test(b) ? 'suess' : /getraenk/.test(b) ? 'getraenke' : 'vorrat';
+  return a === 'haushalt' || a === 'tier' ? a : 'sonst';
+}
 const merkmale = n => { const o = new Set(); for (const w of P.norm(n).match(/[a-z]{2,}/g) || []) { o.add(w); if (w.length > 5) o.add('$' + w.slice(-5)).add('^' + w.slice(0, 5)); if (w.length > 8) o.add('$' + w.slice(-7)); } return o; };
 export function lerne(paare) {
   const n = {}, w = {}, v = new Set(), ges = {};
